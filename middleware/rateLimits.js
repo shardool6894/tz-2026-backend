@@ -17,6 +17,8 @@ const createRateLimiters = (overrides = {}) => {
   const o = {
     googleMax: 100,          // Google sign-in checks per IP per 15 min
     registerMax: 60,         // registrations per IP per hour
+    uploadSignMax: 150,      // upload signatures per IP per hour (campus NAT shares one IP; flood guard only)
+    uploadSignAccountMax: 8, // upload signatures per verified Google account per hour (a registrant needs 2)
     loginIpMax: 100,         // login attempts per IP per 15 min
     loginAccountMax: 8,      // FAILED logins per IP+email per 15 min
     userActionMax: 30,       // search / lookup / invite calls per logged-in user per minute
@@ -37,6 +39,22 @@ const createRateLimiters = (overrides = {}) => {
       limit: o.registerMax,
       keyGenerator: clientIp,
       handler: tooMany('Too many registration attempts from this network. Please try again later.'),
+    }),
+    uploadSign: rateLimit({
+      ...base,
+      windowMs: 60 * MINUTE,
+      limit: o.uploadSignMax,
+      keyGenerator: clientIp,
+      handler: tooMany('Too many upload requests from this network. Please try again later.'),
+    }),
+    // Runs AFTER requireGoogleRegistration, so req.body.email is the Google-verified address.
+    // A real registrant needs 2 signatures; this is the limit that actually stops abuse.
+    uploadSignAccount: rateLimit({
+      ...base,
+      windowMs: 60 * MINUTE,
+      limit: o.uploadSignAccountMax,
+      keyGenerator: (req) => `upload:${bodyEmail(req)}`,
+      handler: tooMany('Too many upload requests for this account. Please try again later.'),
     }),
     loginIp: rateLimit({
       ...base,
