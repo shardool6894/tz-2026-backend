@@ -13,7 +13,7 @@ const loadController = (User) => {
     '../utils/participantIdentity': { buildParticipantIdentities },
     '../utils/publicUser': { toPublicUser },
     'bcryptjs': { hash: async () => 'hashed', compare: async () => true },
-    'jsonwebtoken': { sign: () => 'test-token' },
+    '../utils/tokens': { signAccessToken: () => 'test-token' },
     'mongoose': { Types: { ObjectId: { isValid: () => true } } },
     '../models/Event': {},
     '../middleware/registrationChecks': { isNitwEmail, validateUploads: () => null },

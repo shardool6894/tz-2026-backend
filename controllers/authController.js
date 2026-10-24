@@ -2,10 +2,13 @@ const User = require('../models/User');
 const { buildParticipantIdentities } = require('../utils/participantIdentity');
 const { toPublicUser } = require('../utils/publicUser');
 const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
+const { signAccessToken } = require('../utils/tokens');
 const mongoose = require('mongoose');
 const Event = require('../models/Event');
 const { isNitwEmail, validateUploads } = require('../middleware/registrationChecks');
+
+// bcrypt hash of a random string nobody knows; only used to equalise login timing.
+const DUMMY_HASH = '$2b$10$0/q4UrMDA32vsFqT/IZvdO7L03syTWDaVgX2j454FyO4yyVUt/Bkq';
 
 
 // Register
@@ -13,7 +16,6 @@ const register = async (req, res) => {
     try {
         const {
             name,
-            password,
             collegeName,
             rollNumber,
             accommodation,
@@ -31,8 +33,8 @@ const register = async (req, res) => {
             !isNitwEmail(email) || memberList.some((member) => member?.studentType !== 'nitw');
 
         // Validation
-        if (!name || !email || !password) {
-            return res.status(400).json({ message: "Name, email and password are required" });
+        if (!name || !email) {
+            return res.status(400).json({ message: "Name and email are required" });
         }
         const uploadError = validateUploads({ email, idDocumentUrl, paymentScreenshotUrl, requiresPayment });
         if (uploadError) {
@@ -43,9 +45,6 @@ const register = async (req, res) => {
         const exist = await User.findOne({ email });
         if (exist) {
             return res.status(400).json({ message: "Email already registered" });
-        }
-        if (password.length < 8) {
-            return res.status(400).json({ message: "Password must be at least 8 characters" });
         }
 
         // Validate team registration (total 1-4 members: Lead + 0-3 teammates)
@@ -105,8 +104,7 @@ const register = async (req, res) => {
             }
         }
 
-        // Hash password
-        const hashedPassword = await bcrypt.hash(password, 10);
+        // Registration is Google-only (email verified by requireGoogleRegistration), so no password is stored.
         const accommodationBool =
             accommodation === true || accommodation === 'true' || accommodation === '1' || accommodation === 1 ||
             needAccommodation === true || needAccommodation === 'true' || needAccommodation === '1' || needAccommodation === 1 ||
@@ -117,7 +115,6 @@ const register = async (req, res) => {
         const userPayload = {
             name,
             email,
-            password: hashedPassword,
             roles: role,
             collegeName: collegeName || undefined,
             accommodation: accommodationBool,
@@ -196,7 +193,7 @@ const register = async (req, res) => {
             });
         }
         
-        res.status(500).json({ message: err.message });
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
@@ -209,21 +206,21 @@ const login = async (req, res) => {
             return res.status(400).json({ message: "Email and password are required" });
         }
 
-        const user = await User.findOne({ email });
-        if (!user) return res.status(400).json({ message: "Invalid email or password" });
-
-        const match = await bcrypt.compare(password, user.password);
-        if (!match) return res.status(400).json({ message: "Invalid email or password" });
-        const token = jwt.sign({ id: user._id }, process.env.jwt_key, { expiresIn: '1h' });
+        // String() + a length cap stop object payloads ({"$ne": ""}) and giant inputs reaching bcrypt/Mongo.
+        const user = await User.findOne({ email: String(email) });
+        // Always run one bcrypt compare, so an unknown email takes as long as a wrong password
+        // and response time can't be used to discover which emails are registered.
+        const match = await bcrypt.compare(password.slice(0, 128), user?.password || DUMMY_HASH);
+        if (!user || !match) return res.status(400).json({ message: "Invalid email or password" });
+        const token = signAccessToken(user._id);
 
         res.json({
             user: toPublicUser(user),
             token
         });
-        // res.status(400).json({message: "registration hasn't started"})
     } catch (err) {
         console.error('Login error:', err);
-        res.status(500).json({ message: err.message });
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
