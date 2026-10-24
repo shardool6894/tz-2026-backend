@@ -1,4 +1,4 @@
-const jwt = require('jsonwebtoken');
+const { verifyAccessToken } = require('../utils/tokens');
 const User = require('../models/User');
 
 const protect = async (req, res, next) => {
@@ -10,8 +10,8 @@ const protect = async (req, res, next) => {
             return res.status(401).json({ message: 'Not authorized, no token' });
         }
 
-        const decoded = jwt.verify(token, process.env.jwt_key);
-        const user = await User.findById(decoded.id).select('-password');
+        const decoded = verifyAccessToken(token);
+        const user = await User.findById(String(decoded.id)).select('-password');
 
         if (!user) {
             return res.status(401).json({ message: 'Not authorized, user no longer exists' });

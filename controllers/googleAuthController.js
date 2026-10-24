@@ -1,8 +1,6 @@
-const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { verifyGoogleCredential } = require('../utils/googleAuth');
-
-const REGISTRATION_TOKEN_TTL = '2h';
+const { signRegistrationToken } = require('../utils/tokens');
 
 // POST /api/auth/google  { credential }
 // Verifies the Google sign-in and hands back the verified name/email plus a
@@ -32,11 +30,7 @@ const googleVerify = async (req, res) => {
         alreadyRegistered: true,
       });
     }
-    const registrationToken = jwt.sign(
-      { purpose: 'tz-register', email: profile.email, name: profile.name },
-      process.env.jwt_key,
-      { expiresIn: REGISTRATION_TOKEN_TTL }
-    );
+    const registrationToken = signRegistrationToken({ email: profile.email, name: profile.name });
     return res.json({ email: profile.email, name: profile.name, registrationToken });
   } catch (err) {
     console.error('Google verify error:', err);
