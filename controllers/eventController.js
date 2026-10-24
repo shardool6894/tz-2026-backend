@@ -31,7 +31,7 @@ const listEvents = async (req, res) => {
         res.json({ count: events.length, events });
     } catch (err) {
         console.error('listEvents error:', err);
-        res.status(500).json({ message: err.message });
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
@@ -47,7 +47,7 @@ const getEvent = async (req, res) => {
         res.json(event);
     } catch (err) {
         console.error('getEvent error:', err);
-        res.status(500).json({ message: err.message });
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
@@ -72,7 +72,7 @@ const createEvent = async (req, res) => {
         if (err.code === 11000) {
             return res.status(400).json({ message: 'An event with that slug already exists' });
         }
-        res.status(500).json({ message: err.message });
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
@@ -95,7 +95,7 @@ const updateEvent = async (req, res) => {
         if (err.name === 'ValidationError') {
             return res.status(400).json({ message: Object.values(err.errors).map(e => e.message).join(', ') });
         }
-        res.status(500).json({ message: err.message });
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
@@ -119,7 +119,7 @@ const getEventRegistrations = async (req, res) => {
         });
     } catch (err) {
         console.error('getEventRegistrations error:', err);
-        res.status(500).json({ message: err.message });
+        res.status(500).json({ message: 'Server error' });
     }
 };
 

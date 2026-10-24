@@ -14,3 +14,6 @@ claude-flow.config.json
 .roomodes
 memory/
 coordination/
+
+# Participant exports and data backups (contain personal data)
+backups/
