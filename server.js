@@ -61,6 +61,7 @@ app.use(express.json({ limit: '20kb' }));
 app.use(express.urlencoded({ extended: false, limit: '20kb' }));
 
 const authRoutes = require('./routes/auth')
+app.use('/api/auth', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); })
 app.use('/api/auth', authRoutes)
 
 const eventRoutes = require('./routes/events')
