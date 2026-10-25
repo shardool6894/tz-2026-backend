@@ -35,14 +35,31 @@ const register = async (req, res) => {
         const memberList = registrationType === 'team' && Array.isArray(teamMembers) ? teamMembers : [];
         const requiresPayment =
             !isNitwEmail(email) || memberList.some((member) => member?.studentType !== 'nitw');
+        const rawTransactionId = typeof req.body?.transactionId === 'string'
+            ? req.body.transactionId.trim().toUpperCase()
+            : '';
+        const transactionId = requiresPayment && rawTransactionId ? rawTransactionId : undefined;
 
         // Validation
         if (!name || !email) {
             return res.status(400).json({ message: "Name and email are required" });
         }
-        const uploadError = validateUploads({ email, idDocumentUrl, paymentScreenshotUrl, requiresPayment });
+        const uploadError = validateUploads({ email, idDocumentUrl, paymentScreenshotUrl, transactionId, requiresPayment });
         if (uploadError) {
             return res.status(400).json({ message: uploadError });
+        }
+
+        if (transactionId) {
+            if (!/^[A-Z0-9/_-]{6,64}$/.test(transactionId)) {
+                return res.status(400).json({ message: "A valid transaction ID / UTR is required" });
+            }
+            const existingTransaction = await User.findOne({ transactionId });
+            if (existingTransaction) {
+                return res.status(409).json({
+                    message: "This transaction ID has already been used for another registration.",
+                    code: "DUPLICATE_TRANSACTION_ID"
+                });
+            }
         }
 
         // Check if email already exists
@@ -134,6 +151,7 @@ const register = async (req, res) => {
             events: eventIds,
             idDocumentUrl,
             paymentScreenshotUrl: requiresPayment ? paymentScreenshotUrl : null,
+            ...(transactionId ? { transactionId } : {}),
         };
 
         // Create user with retry logic for ID collision
@@ -200,6 +218,9 @@ const register = async (req, res) => {
         // request would have gotten if it had simply arrived a moment later.
         if (err.code === 11000 && err.keyPattern?.email) {
             return res.status(400).json({ message: 'Email already registered' });
+        }
+        if (err.code === 11000 && err.keyPattern?.transactionId) return res.status(409).json({ message: 'This transaction ID has already been used for another registration.', code: 'DUPLICATE_TRANSACTION_ID' });
+        if (err.name === 'ValidationError' && false) {
         }
         console.error('Register error:', err);
         

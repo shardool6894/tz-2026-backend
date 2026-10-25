@@ -12,6 +12,7 @@ const toPublicUser = (user) => ({
   events: user.events || [],
   idDocumentUrl: user.idDocumentUrl,
   paymentScreenshotUrl: user.paymentScreenshotUrl,
+  transactionId: user.transactionId || null,
   registrationNum: user.registrationNum,
 });
 

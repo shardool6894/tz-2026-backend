@@ -45,7 +45,13 @@ const isOurCloudinaryUrl = (value, { email } = {}) => {
     );
 };
 
-const validateUploads = ({ email, idDocumentUrl, paymentScreenshotUrl, requiresPayment }) => {
+const normalizeTransactionId = (value) =>
+    typeof value === 'string' ? value.trim().toUpperCase() : '';
+
+const isValidTransactionId = (value) =>
+    /^[A-Z0-9/_-]{6,64}$/.test(normalizeTransactionId(value));
+
+const validateUploads = ({ email, idDocumentUrl, paymentScreenshotUrl, transactionId, requiresPayment }) => {
     // Fall back to the old lead-only rule if a caller doesn't pass the flag
     const needsPayment = requiresPayment ?? !isNitwEmail(email);
 
@@ -55,7 +61,10 @@ const validateUploads = ({ email, idDocumentUrl, paymentScreenshotUrl, requiresP
     if (needsPayment && !isOurCloudinaryUrl(paymentScreenshotUrl, { email })) {
         return 'A valid payment screenshot upload is required when any team member is not from NITW';
     }
+    if (needsPayment && !isValidTransactionId(transactionId)) {
+        return 'A valid transaction ID / UTR is required when any team member is not from NITW';
+    }
     return null;
 };
 
-module.exports = { isNitwEmail, isOurCloudinaryUrl, validateUploads };
+module.exports = { isNitwEmail, isOurCloudinaryUrl, normalizeTransactionId, isValidTransactionId, validateUploads };

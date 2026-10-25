@@ -56,6 +56,7 @@ test('Mongoose stores all participant fields and declares a cross-roster unique 
   assert.equal(user.teamMembers[0].participantId, identities.teamMembers[0].participantId);
   assert.deepEqual([...user.participantIds], identities.participantIds);
   assert.ok(User.schema.indexes().some(([fields, options]) => fields.participantIds === 1 && options.unique && options.sparse));
+  assert.ok(User.schema.indexes().some(([fields, options]) => fields.transactionId === 1 && options.unique && options.sparse));
   const publicUser = toPublicUser(user);
   assert.equal(publicUser.participantId, identities.participantId);
   assert.equal(publicUser.teamMembers[0].participantId, identities.teamMembers[0].participantId);

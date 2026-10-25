@@ -50,11 +50,13 @@ const userSchema = new mongoose.Schema({
     events: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Event' }],
     roles: { type: String, enum: ['user', 'admin'], default: 'user' },
     idDocumentUrl: { type: String, default: null },
-    paymentScreenshotUrl: { type: String, default: null }
+    paymentScreenshotUrl: { type: String, default: null },
+    transactionId: { type: String, default: undefined }
 }, { timestamps: true });
 
 // Sparse preserves existing accounts without changing their registration numbers.
 userSchema.index({ participantIds: 1 }, { unique: true, sparse: true });
+userSchema.index({ transactionId: 1 }, { unique: true, sparse: true });
 
 userSchema.pre('save', async function(next) {
   if (this.isNew) {

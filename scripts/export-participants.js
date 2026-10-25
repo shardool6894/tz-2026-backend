@@ -10,7 +10,7 @@ const User = require('../models/User');
 require('../models/Event');
 
 const COLUMNS = ['Reg No', 'Participant ID', 'Name', 'Email', 'College', 'Student Type', 'Roll Number',
-  'Accommodation', 'Registration Type', 'Role', 'Team Leader', 'Events', 'Payment Screenshot', 'ID Document', 'Registered At'];
+  'Accommodation', 'Registration Type', 'Role', 'Team Leader', 'Events', 'Transaction ID', 'Payment Screenshot', 'ID Document', 'Registered At'];
 
 // Name and College are free text (Name only when a Google account has no display name; College
 // always). A leading =, +, -, @, tab or CR makes Excel/Sheets run it as a formula when the sheet
@@ -29,7 +29,7 @@ const cell = (v) => {
   const rows = [];
   for (const u of users) {
     const events = (u.events || []).map((e) => e.name).join('; ');
-    const shared = [events, u.paymentScreenshotUrl || '', u.idDocumentUrl || '', u.createdAt ? new Date(u.createdAt).toISOString() : ''];
+    const shared = [events, u.transactionId || '', u.paymentScreenshotUrl || '', u.idDocumentUrl || '', u.createdAt ? new Date(u.createdAt).toISOString() : ''];
     rows.push([u.registrationNum, u.participantId, u.name, u.email, u.collegeName, u.studentType, u.rollNumber,
       u.accommodation ? 'Yes' : 'No', u.registrationType, u.registrationType === 'team' ? 'Leader' : 'Individual', u.name, ...shared]);
     for (const m of u.teamMembers || []) {

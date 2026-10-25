@@ -124,3 +124,21 @@ test('repeated outsider collisions stop after five attempts', async () => {
   assert.equal(res.statusCode, 409);
   assert.match(res.body.message, /unique participant ID/);
 });
+
+test('registration stores normalized transactionId and rejects duplicate transaction IDs', async () => {
+  const seen = new Set();
+  let saved;
+  const controller = loadController({
+    findOne: async (query) => (query.transactionId && seen.has(query.transactionId) ? { _id: '1' } : null),
+    create: async (payload) => { saved = payload; seen.add(payload.transactionId); return payload; },
+  });
+  const firstRes = response();
+  await controller.register({ body: { ...body, transactionId: ' sbin126123456789 ' } }, firstRes);
+  assert.equal(firstRes.statusCode, 201);
+  assert.equal(saved.transactionId, 'SBIN126123456789');
+
+  const dupRes = response();
+  await controller.register({ body: { ...body, email: 'second@nitw.ac.in', transactionId: 'SBIN126123456789' } }, dupRes);
+  assert.equal(dupRes.statusCode, 409);
+  assert.equal(dupRes.body.code, 'DUPLICATE_TRANSACTION_ID');
+});
