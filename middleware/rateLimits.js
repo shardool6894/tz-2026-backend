@@ -63,13 +63,18 @@ const createRateLimiters = (overrides = {}) => {
       keyGenerator: clientIp,
       handler: tooMany('Too many login attempts. Please wait a few minutes and try again.'),
     }),
-    // Only failed attempts count, so a correct login never uses up the budget.
+    // Only failed attempts count, so a correct login never uses up the budget. Keyed on the
+    // account alone, not IP+account: an attacker who rotates source IPs (trivial, and this app
+    // trusts one hop of X-Forwarded-For) must still be stopped from grinding through passwords
+    // for one target email. loginIp above is the separate per-IP guard against one source
+    // spraying many accounts; combining the two into one key let either defense be sidestepped
+    // by varying the other axis.
     loginAccount: rateLimit({
       ...base,
       windowMs: 15 * MINUTE,
       limit: o.loginAccountMax,
       skipSuccessfulRequests: true,
-      keyGenerator: (req) => `${clientIp(req)}|${bodyEmail(req)}`,
+      keyGenerator: (req) => bodyEmail(req),
       handler: tooMany('Too many failed logins for this account. Please wait 15 minutes and try again.'),
     }),
     // Use AFTER `protect`, so req.user exists.
