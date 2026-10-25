@@ -2,6 +2,10 @@ const mongoose = require('mongoose');
 const User = require('../models/User');
 const Event = require('../models/Event');
 
+// Comfortably above the real event count (~47); stops a single request from driving an unbounded
+// $in query plus a per-ID loop of DB round-trips in attachUserToEventRegistration.
+const MAX_EVENTS_PER_REQUEST = 60;
+
 const getUserEvents = async (req, res) => {
     try {
         const { userId } = req.params;
@@ -26,7 +30,7 @@ const getUserEvents = async (req, res) => {
         });
     } catch (err) {
         console.error('getUserEvents error:', err);
-        res.status(500).json({ message: err.message });
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
@@ -39,12 +43,18 @@ const getMe = (req, res) => {
 const addMyEvents = async (req, res) => {
     try {
         const { events } = req.body || {};
+        if (Array.isArray(events) && events.length > MAX_EVENTS_PER_REQUEST) {
+            return res.status(400).json({ message: `Select at most ${MAX_EVENTS_PER_REQUEST} events at a time` });
+        }
         const ids = [...new Set((Array.isArray(events) ? events : []).map(String))];
         if (ids.length === 0 || !ids.every((id) => mongoose.Types.ObjectId.isValid(id))) {
             return res.status(400).json({ message: 'Select at least one valid event' });
         }
 
-        const validCount = await Event.countDocuments({ _id: { $in: ids }, registrationOpen: true });
+        // mongoose.trusted(): this $in is built from already-validated ObjectId strings, not
+        // placed into the filter by user input; sanitizeFilter rejects every operator clause
+        // otherwise, including ones the code itself constructs.
+        const validCount = await Event.countDocuments({ _id: mongoose.trusted({ $in: ids }), registrationOpen: true });
         if (validCount !== ids.length) {
             return res.status(400).json({ message: 'One or more selected events are invalid or closed' });
         }
@@ -78,8 +88,11 @@ const lookupUserByEmail = async (req, res) => {
         if (!email) {
             return res.status(400).json({ message: 'Email is required' });
         }
+        // mongoose.trusted(): a developer-written operator, not user input reaching the filter
+        // directly (the email itself is regex-escaped above); sanitizeFilter rejects any
+        // operator clause otherwise, trusted or not.
         const found = await User.findOne({
-            email: { $regex: new RegExp(`^${escapeRegex(email)}$`, 'i') },
+            email: mongoose.trusted({ $regex: new RegExp(`^${escapeRegex(email)}$`, 'i') }),
         })
             .select('name email')
             .lean();
@@ -106,8 +119,8 @@ const searchUsersByEmail = async (req, res) => {
             return res.status(400).json({ message: 'Type at least 2 characters to search' });
         }
         const users = await User.find({
-            _id: { $ne: req.user._id },
-            email: { $regex: escapeRegex(q), $options: 'i' },
+            _id: mongoose.trusted({ $ne: req.user._id }),
+            email: mongoose.trusted({ $regex: escapeRegex(q), $options: 'i' }),
         })
             .select('name email')
             .limit(8)

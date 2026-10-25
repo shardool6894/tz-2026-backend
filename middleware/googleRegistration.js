@@ -1,4 +1,4 @@
-const jwt = require('jsonwebtoken');
+const { verifyRegistrationToken } = require('../utils/tokens');
 
 // Runs before the register controller. The email (and name) the user signed in
 // with on Google replace whatever the request body claims, so the address can't
@@ -12,8 +12,7 @@ const requireGoogleRegistration = (req, res, next) => {
     });
   }
   try {
-    const decoded = jwt.verify(token, process.env.jwt_key);
-    if (decoded.purpose !== 'tz-register' || !decoded.email) throw new Error('Wrong token type');
+    const decoded = verifyRegistrationToken(token);
     req.body.email = decoded.email;
     if (decoded.name) req.body.name = decoded.name;
     delete req.body.registrationToken;

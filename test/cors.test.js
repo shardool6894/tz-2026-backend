@@ -31,7 +31,14 @@ test('loopback exceptions reject lookalike and unrelated hosts', () => {
   }
 });
 
-test('requests without an origin and the existing empty-allowlist behavior remain supported', () => {
+test('requests with no Origin header are always allowed (same-origin / non-browser clients)', () => {
   assert.equal(accepts(config, undefined), true);
-  assert.equal(accepts({}, 'https://example.com'), true);
+});
+
+// An empty CORS_ORIGINS used to allow every origin through (fail-open); corsOptions.js now
+// fails closed, only trusting loopback, so a misconfigured deploy refuses browsers instead of
+// silently accepting any site.
+test('an empty allowlist fails closed, not open', () => {
+  assert.equal(accepts({}, 'https://example.com'), false);
+  assert.equal(accepts({}, 'http://localhost:3000'), true);
 });

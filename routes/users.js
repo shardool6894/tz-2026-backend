@@ -7,7 +7,7 @@ const { getUserEvents, getMe, addMyEvents, lookupUserByEmail, searchUsersByEmail
 
 // router.get('/lookup', protect, userAction, lookupUserByEmail);
 // router.get('/search', protect, userAction, searchUsersByEmail);
-// router.get('/me', protect, getMe);
+router.get('/me', protect, getMe);
 // router.get('/me/invites', protect, listMyInvites);
 router.post('/me/events', protect, addMyEvents);
 // router.get('/:userId/events', protect, requireAdmin, getUserEvents);

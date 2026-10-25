@@ -9,7 +9,8 @@ const serve = (build) => new Promise((resolve) => {
   build(app);
   const server = app.listen(0, () => resolve({ server, url: `http://127.0.0.1:${server.address().port}` }));
 });
-const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const post = (url, body, headers = {}) =>
+  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
 
 test('failed logins for one account are limited, other accounts and good logins are not', async () => {
   const limits = createRateLimiters({ loginAccountMax: 3 });
@@ -21,6 +22,26 @@ test('failed logins for one account are limited, other accounts and good logins 
     assert.equal(blocked.status, 429);
     assert.match((await blocked.json()).message, /Too many failed logins/);
     assert.equal((await post(`${url}/login`, { email: 'b@x.com', password: 'bad' })).status, 400);
+  } finally { server.close(); }
+});
+
+test('the per-account lockout cannot be dodged by rotating the source IP', async () => {
+  const limits = createRateLimiters({ loginAccountMax: 3 });
+  const { server, url } = await serve((app) => {
+    app.set('trust proxy', 1); // mirrors production: one real proxy hop (TRUST_PROXY=1)
+    app.post('/login', limits.loginAccount, (req, res) => res.status(req.body.password === 'right' ? 200 : 400).json({}));
+  });
+  try {
+    // Each attempt claims a different source IP via X-Forwarded-For; if the limiter still keyed
+    // on IP+email this would never trip, exactly like the smoke-test finding it was written for.
+    for (let i = 0; i < 3; i++) {
+      const r = await post(`${url}/login`, { email: 'victim@x.com', password: 'bad' }, { 'X-Forwarded-For': `10.0.0.${i}` });
+      assert.equal(r.status, 400);
+    }
+    const blocked = await post(`${url}/login`, { email: 'victim@x.com', password: 'bad' }, { 'X-Forwarded-For': '10.0.0.99' });
+    assert.equal(blocked.status, 429);
+    // A different account from any of those same IPs is unaffected.
+    assert.equal((await post(`${url}/login`, { email: 'other@x.com', password: 'bad' }, { 'X-Forwarded-For': '10.0.0.1' })).status, 400);
   } finally { server.close(); }
 });
 
