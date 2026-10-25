@@ -73,7 +73,9 @@ const populateTeamPeople = async (event, team) => {
     ...(team.members || []),
     ...(team.pendingInvites || []).map((p) => p.invitee),
   ].filter(Boolean);
-  const users = await User.find({ _id: { $in: ids } })
+  // mongoose.trusted(): a developer-built $in over the event's own stored member ids, not
+  // user input; sanitizeFilter rejects every operator clause otherwise.
+  const users = await User.find({ _id: mongoose.trusted({ $in: ids }) })
     .select('name email')
     .lean();
   const byId = new Map(users.map((u) => [idStr(u._id), u]));
@@ -203,8 +205,10 @@ const sendTeamInvite = async (req, res) => {
       team = ensureLeaderTeam(event, req.user._id);
     }
 
+    // mongoose.trusted(): the email itself is regex-escaped above; sanitizeFilter rejects
+    // every operator clause otherwise, trusted or not.
     const invitee = await User.findOne({
-      email: { $regex: new RegExp(`^${escapeRegex(email)}$`, 'i') },
+      email: mongoose.trusted({ $regex: new RegExp(`^${escapeRegex(email)}$`, 'i') }),
     }).select('_id name email events');
     if (!invitee) {
       return res.status(404).json({ message: 'No registered user found with that email' });
@@ -334,31 +338,42 @@ const declineTeamInvite = async (req, res) => {
   }
 };
 
-/** Create leader roster when user registers and is not joining via invite. */
+/** Create leader roster when user registers and is not joining via invite.
+ * Updates atomically (no read-modify-save of the whole document): addMyEvents can call this
+ * once per event ID in a loop, and concurrent calls for the same event used to race on a single
+ * `event.save()`, silently dropping whichever write landed second. */
 const attachUserToEventRegistration = async (eventId, userId) => {
-  const loaded = await loadEvent(eventId);
-  if (loaded.error) return;
-  const { event } = loaded;
-  const uid = idStr(userId);
+  if (!mongoose.Types.ObjectId.isValid(eventId)) return;
 
-  if (!event.users.some((u) => idStr(u) === uid)) {
-    event.users.push(userId);
-  }
+  await Event.updateOne({ _id: eventId }, { $addToSet: { users: userId } });
 
+  const event = await Event.findById(eventId).select('teamSize teams').lean();
+  if (!event) return;
   const limits = parseTeamSizeLimits(event.teamSize);
-  const onTeam = findTeamForMember(event, userId) || findTeamByLeader(event, userId);
-  if (!onTeam && !limits.isIndividual) {
-    ensureLeaderTeam(event, userId);
-  }
+  if (limits.isIndividual) return;
 
-  await event.save();
+  const onTeam = (event.teams || []).some(
+    (t) => idStr(t.leader) === idStr(userId) || (t.members || []).some((m) => idStr(m) === idStr(userId))
+  );
+  if (onTeam) return;
+
+  // Guarded by the same not-already-on-a-team condition inside the filter, so a second concurrent
+  // call that lost the race above (another request already added a team for this user) is a no-op
+  // instead of pushing a duplicate team. mongoose.trusted(): these $ne clauses are built from the
+  // function's own userId argument, not user input; sanitizeFilter rejects any operator clause
+  // otherwise, including the developer's own.
+  await Event.updateOne(
+    { _id: eventId, 'teams.leader': mongoose.trusted({ $ne: userId }), 'teams.members': mongoose.trusted({ $ne: userId }) },
+    { $push: { teams: { leader: userId, members: [], pendingInvites: [] } } }
+  );
 };
 
 const listMyInvites = async (req, res) => {
   try {
+    // mongoose.trusted(): a developer-written operator, not user input.
     const events = await Event.find({
       'teams.pendingInvites.invitee': req.user._id,
-      registrationOpen: { $ne: false },
+      registrationOpen: mongoose.trusted({ $ne: false }),
     }).select('name club teams');
 
     const found = [];
@@ -375,7 +390,7 @@ const listMyInvites = async (req, res) => {
       });
     }
 
-    const leaders = await User.find({ _id: { $in: found.map((f) => f.leaderId) } })
+    const leaders = await User.find({ _id: mongoose.trusted({ $in: found.map((f) => f.leaderId) }) })
       .select('name email')
       .lean();
     const byId = new Map(leaders.map((u) => [idStr(u._id), u]));
