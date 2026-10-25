@@ -184,6 +184,13 @@ const register = async (req, res) => {
                 ? 'Could not assign a unique participant ID. Please try again.'
                 : 'A participant is already registered with that roll number. Please check the team details.' });
         }
+        // Two requests for the same email can both pass the earlier findOne check and race to
+        // create(); the unique index on email stops the second from ever being inserted, but
+        // without this it would surface as an opaque 500 instead of the normal 400 the first
+        // request would have gotten if it had simply arrived a moment later.
+        if (err.code === 11000 && err.keyPattern?.email) {
+            return res.status(400).json({ message: 'Email already registered' });
+        }
         console.error('Register error:', err);
         
         // Handle Mongoose validation errors
