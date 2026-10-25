@@ -10,6 +10,10 @@ const { isNitwEmail, validateUploads } = require('../middleware/registrationChec
 // bcrypt hash of a random string nobody knows; only used to equalise login timing.
 const DUMMY_HASH = '$2b$10$0/q4UrMDA32vsFqT/IZvdO7L03syTWDaVgX2j454FyO4yyVUt/Bkq';
 
+// Comfortably above the real event count (~47); stops a single registration from driving an
+// unbounded $in query over the events collection.
+const MAX_EVENTS_PER_REQUEST = 60;
+
 
 // Register
 const register = async (req, res) => {
@@ -92,13 +96,19 @@ const register = async (req, res) => {
             }));
         }
 
+        if (Array.isArray(events) && events.length > MAX_EVENTS_PER_REQUEST) {
+            return res.status(400).json({ message: `Select at most ${MAX_EVENTS_PER_REQUEST} events at a time` });
+        }
         const eventIds = [...new Set((Array.isArray(events) ? events : []).map(String))];
         // Events are optional at registration; users can add them later from their profile
         if (!eventIds.every((id) => mongoose.Types.ObjectId.isValid(id))) {
             return res.status(400).json({ message: "One or more selected events are invalid" });
         }
         if (eventIds.length > 0) {
-            const validCount = await Event.countDocuments({ _id: { $in: eventIds }, registrationOpen: true });
+            // mongoose.trusted() marks this $in as developer-written, not user input: with
+            // sanitizeFilter on, every operator clause is cast-rejected otherwise, even ones the
+            // code itself constructs from already-validated ObjectId strings.
+            const validCount = await Event.countDocuments({ _id: mongoose.trusted({ $in: eventIds }), registrationOpen: true });
             if (validCount !== eventIds.length) {
                 return res.status(400).json({ message: "One or more selected events are invalid or closed" });
             }
