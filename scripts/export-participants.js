@@ -12,8 +12,12 @@ require('../models/Event');
 const COLUMNS = ['Reg No', 'Participant ID', 'Name', 'Email', 'College', 'Student Type', 'Roll Number',
   'Accommodation', 'Registration Type', 'Role', 'Team Leader', 'Events', 'Payment Screenshot', 'ID Document', 'Registered At'];
 
+// Name and College are free text (Name only when a Google account has no display name; College
+// always). A leading =, +, -, @, tab or CR makes Excel/Sheets run it as a formula when the sheet
+// is opened, so prefix those with a plain quote the way Google Sheets/Excel's own exporters do.
 const cell = (v) => {
-  const s = v == null ? '' : String(v);
+  let s = v == null ? '' : String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
