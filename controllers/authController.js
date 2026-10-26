@@ -20,6 +20,7 @@ const register = async (req, res) => {
     try {
         const {
             name,
+            gender: rawGender,
             collegeName,
             rollNumber,
             accommodation,
@@ -139,8 +140,10 @@ const register = async (req, res) => {
         const role = 'user';
 
         // Prepare user payload
+        const gender = typeof rawGender === 'string' ? rawGender.trim().toLowerCase() : '';
         const userPayload = {
             name,
+            gender: ['male', 'female', 'other'].includes(gender) ? gender : undefined,
             email,
             roles: role,
             collegeName: collegeName || undefined,

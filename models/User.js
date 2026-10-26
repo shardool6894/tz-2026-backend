@@ -17,6 +17,7 @@ const Counter = mongoose.model('Counter', counterSchema);
 
 const userSchema = new mongoose.Schema({
     name: String,
+    gender: { type: String, enum: ['male', 'female', 'other'] },
     email: { type: String, unique: true },
     password: String,
     collegeName: { type: String },
